@@ -256,7 +256,6 @@ class SPAST_STRONG:
                     bound_students.add(si)
 
             explored_students = set()
-            visited_projects = set()
 
             while Us:
                 next_s = Us.pop()
@@ -268,23 +267,22 @@ class SPAST_STRONG:
                         projects_to_explore = self.lp[lk]["projects"]
 
                 for pj in projects_to_explore:
-                    if pj not in visited_projects:
-                        visited_projects.add(pj)
-                        all_matched_students = set()
+                    all_matched_students = set()
 
-                        for sr in max_flow["s"].keys():
-                            if (sr, pj) in Gk.edges:
-                                if (
-                                    max_flow[sr][pj] == 1
-                                    and student_weights[sr] == student_weights[next_s]
-                                ):
-                                    all_matched_students.add(sr)
+                    for sr in max_flow["s"].keys():
+                        if (sr, pj) in Gk.edges:
+                            if (
+                                max_flow[sr][pj] == 1
+                                and student_weights[sr] == student_weights[next_s]
+                            ):
+                                all_matched_students.add(sr)
 
-                        for st in all_matched_students:
-                            if st not in explored_students:
-                                Us.add(st)
+                    for st in all_matched_students:
+                        if st not in explored_students:
+                            Us.add(st)
 
-            for s in bound_students - explored_students:
+            bound_students = bound_students - explored_students
+            for s in bound_students:
                 for p, v in max_flow[s].items():
                     if v == 1:
                         bound_edges.add((s, p))

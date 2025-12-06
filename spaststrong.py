@@ -211,23 +211,6 @@ class SPAST_STRONG:
             ):
                 self.unassigned_and_non_empty_list.add(student)
 
-    def is_bound(self, student, project, lecturer):
-        p_tail_idx = self.plc[project]["tail_idx"]
-        l_tail_idx = self.lp[lecturer]["tail_idx"]
-
-        qpj = self.pquota(project)
-        qlk = self.lquota(lecturer)
-
-        p_boolean = (len(self.G[project]["students"]) == qpj) or (
-            student not in self.plc[project]["list"][p_tail_idx]
-        )
-        l_boolean = (
-            sum([self.pquota(project) for project in self.G[lecturer]["projects"]])
-            == qlk
-        ) or student not in self.lp[lecturer]["list"][l_tail_idx]
-
-        return p_boolean and l_boolean
-
     def reset_bound(self):
         for project in self.plc:
             self.G[project]["num_bound_edges"] = 0

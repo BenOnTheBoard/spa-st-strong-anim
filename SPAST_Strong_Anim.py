@@ -221,10 +221,7 @@ class SPAST_STRONG_ANIM(SPAST_STRONG):
         return self.M
 
 
-# filename = "examples/misc/Zs_deletes_ssp.txt"
-# filename = "examples/misc/too_few_del.txt"
-# filename = "examples/small_breakers/no_del_2bii.txt"
-filename = "alg_error.txt"
+filename = "examples/misc/L_repletion.txt"
 instance = SPAST_STRONG_ANIM(filename)
 instance.run()
 print("Finished")

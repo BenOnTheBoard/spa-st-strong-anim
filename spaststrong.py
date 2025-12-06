@@ -230,41 +230,82 @@ class SPAST_STRONG:
 
     def reset_bound(self):
         for project in self.plc:
-            self.G[project]["num_bound_edges"], self.G[project]["revised_quota"] = 0, 0
+            self.G[project]["num_bound_edges"] = 0
+            self.G[project]["revised_quota"] = 0
         for lecturer in self.lp:
-            self.G[lecturer]["num_bound_edges"], self.G[lecturer]["revised_quota"] = (
-                0,
-                0,
-            )
-
-    def new_update_bound_unbound(self):
-        Gr = nx.DiGraph()
-        Gr.add_node("s")
-        Gr.add_node("t")
-        for si in self.sp:
-            Gr.add_edge("s", si, capacity=1)
-            for pj in self.G[si]["projects"]:
-                lk = self.plc[pj]["lec"]
-                for tie_idx, tie in enumerate(self.og_lp[lk]["list"]):
-                    if si in tie:
-                        si_idx = tie_idx
-                        break
-                Gr.add_edge(si, pj, weight=si_idx, capacity=1)
-
-        for pj in self.plc:
-            lk = self.plc[pj]["lec"]
-            Gr.add_edge(pj, lk, capacity=self.plc[pj]["cap"])
-
-        for lk in self.lp:
-            Gr.add_edge(lk, "t", capacity=self.lp[lk]["cap"])
-            max_flow = nx.max_flow_min_cost(Gr, "s", "t")
-            print(lk, [s for s, v in max_flow["s"].items() if v == 1])
-            print()
-            Gr.remove_edge(lk, "t")
-        quit()
-        return max_flow
+            self.G[lecturer]["num_bound_edges"] = 0
+            self.G[lecturer]["revised_quota"] = 0
 
     def update_bound_unbound(self):
+        bound_edges = set()
+        Gk = nx.DiGraph()
+        for lk in self.lp:
+            Us = set()
+            student_weights = dict()
+
+            Gk.clear()
+            Gk.add_node("s")
+            Gk.add_node("t")
+            for si in self.sp:
+                if self.G[si]["projects"] & self.lp[lk]["projects"]:
+                    Gk.add_edge("s", si, capacity=1)
+
+                    for tie_idx, tie in enumerate(self.og_lp[lk]["list"]):
+                        if si in tie:
+                            si_idx = tie_idx
+                            break
+                    student_weights[si] = si_idx
+
+                    for pj in self.G[si]["projects"] & self.lp[lk]["projects"]:
+                        Gk.add_edge(si, pj, weight=si_idx, capacity=1)
+
+            for pj in self.lp[lk]["projects"]:
+                Gk.add_edge(pj, lk, capacity=self.plc[pj]["cap"])
+
+            Gk.add_edge(lk, "t", capacity=self.lp[lk]["cap"])
+            max_flow = nx.max_flow_min_cost(Gk, "s", "t")
+
+            bound_students = set()
+            for si in max_flow["s"]:
+                if not set(p for p, v in max_flow[si].items() if v == 1):
+                    Us.add(si)
+                else:
+                    bound_students.add(si)
+
+            explored_students = set()
+            visited_projects = set()
+
+            while Us:
+                next_s = Us.pop()
+                explored_students.add(next_s)
+                projects_to_explore = {p for p, v in max_flow[next_s].items() if v == 0}
+
+                for pj in projects_to_explore:
+                    if max_flow[pj][lk] < self.plc[pj]["cap"]:
+                        projects_to_explore = self.lp[lk]["projects"]
+
+                for pj in projects_to_explore:
+                    if pj not in visited_projects:
+                        visited_projects.add(pj)
+                        all_matched_students = set()
+
+                        for sr in max_flow["s"].keys():
+                            if (sr, pj) in Gk.edges:
+                                if (
+                                    max_flow[sr][pj] == 1
+                                    and student_weights[sr] == student_weights[next_s]
+                                ):
+                                    all_matched_students.add(sr)
+
+                        for st in all_matched_students:
+                            if st not in explored_students:
+                                Us.add(st)
+
+            for s in bound_students - explored_students:
+                for p, v in max_flow[s].items():
+                    if v == 1:
+                        bound_edges.add((s, p))
+
         self.build_Gr = False
         self.reset_bound()
         for s in self.sp:
@@ -272,7 +313,7 @@ class SPAST_STRONG:
             bound_projects = set()
             for p in Gs:
                 L = self.plc[p]["lec"]
-                if self.is_bound(s, p, L):
+                if (s, p) in bound_edges:
                     bound_projects.add(p)
                     self.G[p]["num_bound_edges"] += 1
                     self.G[L]["num_bound_edges"] += 1
@@ -411,7 +452,6 @@ class SPAST_STRONG:
         while self.Zs:
             self.Zs = set()
             self.while_loop()
-            self.new_update_bound_unbound()
             self.update_bound_unbound()
 
             if self.build_Gr:
@@ -628,8 +668,7 @@ class SPAST_STRONG:
 
 
 if __name__ == "__main__":
-    # filename = "examples/misc/Zs_deletes_ssp.txt"
-    filename = "alg_error.txt"
+    filename = "examples/misc/L_repletion.txt"
     instance = SPAST_STRONG(filename)
     print(instance.run())
     print("Finished")

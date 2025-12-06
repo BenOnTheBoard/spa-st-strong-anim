@@ -616,9 +616,13 @@ class SPAST_STRONG:
         if student not in self.max_flow.keys():
             return False
 
-        for _, indicator in self.max_flow[student].items():
+        for p, indicator in self.max_flow[student].items():
             if indicator == 1:
-                return True
+                # check we can still use that edge
+                for tie in self.sp[student]["list"]:
+                    for project in tie:
+                        if project == p:
+                            return True
         return False
 
     def can_exit_outermost_loop(self):

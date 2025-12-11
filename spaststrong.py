@@ -38,6 +38,7 @@ class SPAST_STRONG:
 
         self.unassigned_and_non_empty_list = set(self.sp.keys())
         self.G = {}
+        self.G_w = None  # will be nx DiGraph
         for student in self.sp.keys():
             self.G[student] = {"projects": set(), "bound": set(), "unbound": set()}
         for project in self.plc.keys():
@@ -272,52 +273,61 @@ class SPAST_STRONG:
             self.G[lecturer]["revised_quota"] = self.revised_lquota(lecturer)
 
     def buildGr(self):
-        Gr = nx.DiGraph()
-        bound_students = {si for si in self.sp if len(self.G[si]["bound"]) != 0}
-
-        Gr.add_node("s")
-        Gr.add_node("t")
+        students_with_ub_edges = {
+            si for si in self.sp if len(self.G[si]["unbound"]) > 0
+        }
+        si_bound_to_lk = dict()
         for si in self.sp:
-            if len(self.G[si]["unbound"]) > 0:
-                Gr.add_edge("s", si, capacity=1)
-                for pj in self.G[si]["unbound"]:
-                    lk = self.plc[pj]["lec"]
-                    for tie_idx, tie in enumerate(self.og_lp[lk]["list"]):
-                        if si in tie:
-                            si_idx = tie_idx
-                            break
-                    if si in bound_students:
-                        si_idx += 0.1
-                    Gr.add_edge(
-                        si,
-                        pj,
-                        weight=si_idx,
-                        capacity=1,
-                    )
+            si_bound_to_lk[si] = set()
+            for pj in self.G[si]["bound"]:
+                si_bound_to_lk[si].add(self.plc[pj]["lec"])
+
+        self.G_w = nx.DiGraph()
+        self.G_w.add_node("s")
+        self.G_w.add_node("t")
+        for si in students_with_ub_edges:
+            self.G_w.add_edge("s", si, capacity=1)
+            for pj in self.G[si]["unbound"]:
+                lk = self.plc[pj]["lec"]
+
+                # lazy rank calc solution
+                for tie_idx, tie in enumerate(self.og_lp[lk]["list"]):
+                    if si in tie:
+                        si_idx = tie_idx
+                        break
+                si_idx *= 2
+                # so down the list 0,2,4,...
+                # and then bound is on the odd numbers
+                if lk in si_bound_to_lk[si]:
+                    si_idx += 1
+
+                self.G_w.add_edge(
+                    si,
+                    pj,
+                    weight=si_idx,
+                    capacity=1,
+                )
 
         for lk in self.lp:
             if self.G[lk]["revised_quota"] > 0:
                 for pj in self.G[lk]["projects"]:
                     if self.G[pj]["revised_quota"] > 0:
-                        Gr.add_edge(pj, lk, capacity=self.G[pj]["revised_quota"])
-                Gr.add_edge(lk, "t", capacity=self.G[lk]["revised_quota"])
+                        self.G_w.add_edge(pj, lk, capacity=self.G[pj]["revised_quota"])
+                self.G_w.add_edge(lk, "t", capacity=self.G[lk]["revised_quota"])
 
-        max_flow = nx.max_flow_min_cost(Gr, "s", "t")
-        print(max_flow)
+        max_flow = nx.max_flow_min_cost(self.G_w, "s", "t")
         return max_flow
 
     def unhappy_students(self):
-        Gr_students = set(self.max_flow["s"].keys())
-        Us = set(
-            [student for student in Gr_students if self.max_flow["s"][student] == 0]
-        )
+        Us = set()
+        for student, indicator in self.max_flow["s"].items():
+            if indicator == 0 and not self.G[student]["bound"]:
+                Us.add(student)
         return Us
 
     def criticalset_students(self, Us):
         unexplored_students = {s for s in Us}
         explored_students = set()
-        visited_projects = set()
-        explored_lecturers = set()
 
         while unexplored_students:
             student = unexplored_students.pop()
@@ -325,38 +335,35 @@ class SPAST_STRONG:
             projects_to_explore = {
                 p for p in self.max_flow[student] if self.max_flow[student][p] == 0
             }
-            new_projects = set()
 
             for p in projects_to_explore:
                 lecturer = self.plc[p]["lec"]
-                if (
-                    lecturer not in explored_lecturers
-                    and self.max_flow[p][lecturer] < self.G[p]["revised_quota"]
-                ):
-                    explored_lecturers.add(lecturer)
+                path_weight = self.G_w[student][p]["weight"]
+
+                elligible_projects = {p}
+                if self.max_flow[p][lecturer] < self.G[p]["revised_quota"]:
                     PknPr = self.G[lecturer]["projects"].intersection(
                         set(self.max_flow.keys())
                     )
-                    saturated_projects_no_better = {
+                    saturated_projects = {
                         pj
                         for pj in PknPr
                         if self.max_flow[pj][lecturer] == self.G[pj]["revised_quota"]
                     }
-                    new_projects.update(saturated_projects_no_better)
+                    elligible_projects.update(saturated_projects)
 
-            projects_to_explore.update(new_projects)
+                for pj in elligible_projects:
+                    equal_matched_students = set()
 
-            for project in projects_to_explore:
-                if project not in visited_projects:
-                    visited_projects.add(project)
-                    all_matched_students = set()
-                    Gr_students = self.G[project]["students"].intersection(
-                        set(self.max_flow.keys())
-                    )
-                    for sr in Gr_students:
-                        if self.max_flow[sr][project] == 1:
-                            all_matched_students.add(sr)
-                    for st in all_matched_students:
+                    for sr in self.max_flow["s"].keys():
+                        if pj in self.max_flow[sr].keys():
+                            if (
+                                self.max_flow[sr][pj] == 1
+                                and self.G_w[sr][pj]["weight"] == path_weight
+                            ):
+                                equal_matched_students.add(sr)
+
+                    for st in equal_matched_students:
                         if st not in explored_students:
                             unexplored_students.add(st)
 

@@ -273,11 +273,12 @@ class SPAST_STRONG:
 
     def buildGr(self):
         Gr = nx.DiGraph()
-        Gr_weights = {p: None for p in self.plc.keys()}
+        bound_students = {si for si in self.sp if len(self.G[si]["bound"]) != 0}
+
         Gr.add_node("s")
         Gr.add_node("t")
         for si in self.sp:
-            if len(self.G[si]["bound"]) == 0 and len(self.G[si]["unbound"]) > 0:
+            if len(self.G[si]["unbound"]) > 0:
                 Gr.add_edge("s", si, capacity=1)
                 for pj in self.G[si]["unbound"]:
                     lk = self.plc[pj]["lec"]
@@ -285,16 +286,14 @@ class SPAST_STRONG:
                         if si in tie:
                             si_idx = tie_idx
                             break
+                    if si in bound_students:
+                        si_idx += 0.1
                     Gr.add_edge(
                         si,
                         pj,
                         weight=si_idx,
                         capacity=1,
                     )
-                    if Gr_weights[pj] is None:
-                        Gr_weights[pj] = si_idx
-                    elif Gr_weights[pj] != si_idx:
-                        raise ValueError("quack")
 
         for lk in self.lp:
             if self.G[lk]["revised_quota"] > 0:
@@ -304,7 +303,8 @@ class SPAST_STRONG:
                 Gr.add_edge(lk, "t", capacity=self.G[lk]["revised_quota"])
 
         max_flow = nx.max_flow_min_cost(Gr, "s", "t")
-        return max_flow, Gr_weights
+        print(max_flow)
+        return max_flow
 
     def unhappy_students(self):
         Gr_students = set(self.max_flow["s"].keys())
@@ -313,7 +313,7 @@ class SPAST_STRONG:
         )
         return Us
 
-    def criticalset_students(self, Us, Gr_weights):
+    def criticalset_students(self, Us):
         unexplored_students = {s for s in Us}
         explored_students = set()
         visited_projects = set()
@@ -341,7 +341,6 @@ class SPAST_STRONG:
                         pj
                         for pj in PknPr
                         if self.max_flow[pj][lecturer] == self.G[pj]["revised_quota"]
-                        and Gr_weights[pj] == Gr_weights[p]
                     }
                     new_projects.update(saturated_projects_no_better)
 
@@ -388,11 +387,11 @@ class SPAST_STRONG:
 
             if self.build_Gr:
                 self.update_revised_quota()
-                self.max_flow, Gr_weights = self.buildGr()
+                self.max_flow = self.buildGr()
 
                 ### student ###
                 Us = self.unhappy_students()
-                self.Zs = self.criticalset_students(Us, Gr_weights)
+                self.Zs = self.criticalset_students(Us)
                 self.Zs_deletions()
 
     def most_preferred_reject(self, project):

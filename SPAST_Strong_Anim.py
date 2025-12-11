@@ -49,12 +49,12 @@ class SPAST_STRONG_ANIM(SPAST_STRONG):
 
             if self.build_Gr:
                 self.update_revised_quota()
-                self.max_flow, Gr_weights = self.buildGr()
+                self.max_flow = self.buildGr()
                 self.draw_matching_only()
 
                 ### student ###
                 Us = self.unhappy_students()
-                self.Zs = self.criticalset_students(Us, Gr_weights)
+                self.Zs = self.criticalset_students(Us)
                 self.figure.suptitle(f"Critical Students Stage, Z_s = {self.Zs}.")
                 self.draw_SPA_reduced()
                 self.Zs_deletions()

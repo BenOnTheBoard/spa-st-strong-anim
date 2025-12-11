@@ -276,11 +276,6 @@ class SPAST_STRONG:
         students_with_ub_edges = {
             si for si in self.sp if len(self.G[si]["unbound"]) > 0
         }
-        si_bound_to_lk = dict()
-        for si in self.sp:
-            si_bound_to_lk[si] = set()
-            for pj in self.G[si]["bound"]:
-                si_bound_to_lk[si].add(self.plc[pj]["lec"])
 
         self.G_w = nx.DiGraph()
         self.G_w.add_node("s")
@@ -298,7 +293,7 @@ class SPAST_STRONG:
                 si_idx *= 2
                 # so down the list 0,2,4,...
                 # and then bound is on the odd numbers
-                if lk in si_bound_to_lk[si]:
+                if self.G[si]["bound"]:
                     si_idx += 1
 
                 self.G_w.add_edge(

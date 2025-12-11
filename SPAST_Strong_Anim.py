@@ -200,10 +200,6 @@ class SPAST_STRONG_ANIM(SPAST_STRONG):
             self.figure.suptitle("Post-repletion deletions.")
             self.draw_SPA_graph()
 
-        self.delete_lesser_unbound_edges()
-        self.figure.suptitle("Post-unbound deletions.")
-        self.draw_SPA_graph()
-
         double_bound = False
         for si in self.sp:
             if len(self.G[si]["bound"]) > 1:
